@@ -1,0 +1,51 @@
+name: QML tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  qml:
+    runs-on: ubuntu-latest
+    env:
+      DOTFILES_TEST_REPORT_DIRECTORY: ${{ runner.temp }}/qml-results
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Nix
+        uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24
+
+      - name: Run QML unit tests
+        if: ${{ !cancelled() }}
+        run: |
+          nix shell nixpkgs#qt6.qtdeclarative --command bash -euo pipefail <<'QML_TESTS'
+          runner=$(command -v qmltestrunner)
+          export QT_DECLARATIVE_PATH="${runner%/bin/qmltestrunner}"
+          bash __tests__/qml/run-qml-tests.sh
+          QML_TESTS
+
+      - name: Run QML lint
+        if: ${{ !cancelled() }}
+        run: |
+          nix shell nixpkgs#qt6.qtdeclarative nixpkgs#qt6Packages.qt5compat nixpkgs#quickshell --command bash -euo pipefail <<'QML_LINT'
+          lint=$(command -v qmllint)
+          quickshell=$(readlink -f "$(command -v quickshell)")
+          quickshell_imports=$(nix-store -qR "$quickshell" | while IFS= read -r store_path; do
+            if [[ -d "$store_path/lib/qt-6/qml/Quickshell" ]]; then
+              printf '%s\n' "$store_path/lib/qt-6/qml"
+            fi
+          done)
+          test -d "$quickshell_imports"
+          qt5compat=$(nix eval --raw nixpkgs#qt6Packages.qt5compat.outPath)
+          mapfile -d '' qml_files < <(find overview switcher -type f -name '*.qml' -print0)
+          "$lint" -I "${lint%/bin/qmllint}/lib/qt-6/qml" \
+            -I "$quickshell_imports" -I "$qt5compat/lib/qt-6/qml" \
+            --max-warnings 464 "${qml_files[@]}"
+          QML_LINT
+
+      - name: Retain QML test results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: qml-junit
+          path: ${{ env.DOTFILES_TEST_REPORT_DIRECTORY }}/qml-junit/
+          if-no-files-found: error
