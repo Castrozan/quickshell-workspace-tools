@@ -8,7 +8,7 @@ jobs:
   qml:
     runs-on: ubuntu-latest
     env:
-      DOTFILES_TEST_REPORT_DIRECTORY: ${{ runner.temp }}/qml-results
+      DOTFILES_TEST_REPORT_DIRECTORY: ${{ github.workspace }}/qml-results
     steps:
       - uses: actions/checkout@v4
       - name: Install Nix
